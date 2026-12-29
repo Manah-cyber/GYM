@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Интервальный таймер</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface-rgb: 20, 20, 20;
+    --surface-2-rgb: 30, 30, 30;
+    --surface-opacity: 0.6;
+    --input-bg: rgba(0, 0, 0, 0.35);
+    --input-bg-focus: rgba(0, 0, 0, 0.5);
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #e6e6e6;
+    --text-dim: #8a8a8a;
+    --text-mute: #555;
+    --btn-bg: rgba(255, 255, 255, 0.03);
+    --btn-bg-hover: rgba(255, 255, 255, 0.08);
+    --btn-border-hover: rgba(255, 255, 255, 0.28);
+    --item-bg: rgba(255, 255, 255, 0.03);
+    --item-bg-hover: rgba(255, 255, 255, 0.07);
+    --item-border: rgba(255, 255, 255, 0.08);
+    --item-border-hover: rgba(255, 255, 255, 0.16);
+    --r-sm: 8px; --r-md: 12px; --r-xl: 24px; --blur: 22px;
+
+    --base-font: 15px;
+    --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-weight: 400;
+    --font-style: normal;
+    --icon-scale: 1;
+  }
+  html[data-theme="dark"] {
+    --surface-rgb: 20, 20, 20;
+    --surface-2-rgb: 30, 30, 30;
+  }
+  html[data-theme="light"] {
+    --bg: #eeeeee;
+    --surface-rgb: 255, 255, 255;
+    --surface-2-rgb: 248, 248, 248;
+    --input-bg: rgba(0, 0, 0, 0.05);
+    --input-bg-focus: rgba(0, 0, 0, 0.09);
+    --border: rgba(0, 0, 0, 0.08);
+    --border-strong: rgba(0, 0, 0, 0.18);
+    --text: #1a1a1a;
+    --text-dim: #666;
+    --text-mute: #aaa;
+    --btn-bg: rgba(0, 0, 0, 0.03);
+    --btn-bg-hover: rgba(0, 0, 0, 0.06);
+    --btn-border-hover: rgba(0, 0, 0, 0.25);
+    --item-bg: rgba(0, 0, 0, 0.03);
+    --item-bg-hover: rgba(0, 0, 0, 0.06);
+    --item-border: rgba(0, 0, 0, 0.08);
+    --item-border-hover: rgba(0, 0, 0, 0.18);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { position: relative; }
+  body {
+    font-family: var(--font-family);
+    font-size: var(--base-font);
+    font-weight: var(--font-weight);
+    font-style: var(--font-style);
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 24px 16px;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    transition: background .3s, color .3s;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(650px circle at 15% 8%,  rgba(60, 120, 200, 0.14), transparent 60%),
+      radial-gradient(700px circle at 88% 28%, rgba(200, 70, 60, 0.10),  transparent 55%),
+      radial-gradient(800px circle at 45% 105%, rgba(80, 170, 110, 0.10), transparent 60%),
+      radial-gradient(600px circle at 100% 100%, rgba(150, 90, 200, 0.08), transparent 55%);
+  }
+  html[data-theme="light"] body::before {
+    background:
+      radial-gradient(650px circle at 15% 8%,  rgba(60, 120, 200, 0.10), transparent 60%),
+      radial-gradient(700px circle at 88% 28%, rgba(200, 70, 60, 0.08),  transparent 55%),
+      radial-gradient(800px circle at 45% 105%, rgba(80, 170, 110, 0.08), transparent 60%),
+      radial-gradient(600px circle at 100% 100%, rgba(150, 90, 200, 0.06), transparent 55%);
+  }
+  .container { max-width: 680px; margin: 0 auto; }
+
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 12px;
+    margin-bottom: 20px; padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 {
+    font-size: 0.95em; font-weight: 600; letter-spacing: 0.22em;
+    text-transform: uppercase; margin: 0;
+  }
+  .btn-settings {
+    display: flex; align-items: center; justify-content: center;
+    padding: 8px 10px;
+    min-width: 40px; min-height: 40px;
+    border: 1px solid var(--border-strong);
+    background: var(--btn-bg); color: var(--text-dim);
+    border-radius: var(--r-sm); cursor: pointer; font-family: inherit;
+    transition: all .15s;
+    line-height: 1;
+  }
+  .btn-settings:hover { color: var(--text); border-color: var(--btn-border-hover); background: var(--btn-bg-hover); }
+  .btn-settings .gear {
+    font-size: calc(1.5em * var(--icon-scale));
+    line-height: 1;
+  }
+
+  /* --- Объёмные иконки --- */
+  html[data-volumetric="on"] .gear,
+  html[data-volumetric="on"] .exercise-item-arrow,
+  html[data-volumetric="on"] .ex-delete,
+  html[data-volumetric="on"] .interval-delete {
+    text-shadow:
+      0 1px 0 rgba(0, 0, 0, 0.5),
+      0 2px 1px rgba(0, 0, 0, 0.4),
+      0 3px 2px rgba(0, 0, 0, 0.28),
+      0 4px 4px rgba(0, 0, 0, 0.18);
+  }
+
+  .timer-card {
+    background: rgba(var(--surface-rgb), var(--surface-opacity));
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+    backdrop-filter: blur(var(--blur)) saturate(140%);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--border-strong);
+    border-radius: var(--r-xl);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
+    padding: 30px 24px 22px; text-align: center; margin-bottom: 16px;
+    transition: border-top-color .2s;
+  }
+  .status-indicator {
+    display: inline-block; padding: 4px 14px;
+    font-size: 0.68em; font-weight: 600; letter-spacing: 0.22em;
+    text-transform: uppercase; margin-bottom: 20px;
+    border: 1px solid var(--border); border-radius: 999px;
+    color: var(--text-dim); background: rgba(128,128,128,0.08);
+  }
+  .status-running  { border-color: var(--border-strong); color: var(--text); }
+  .status-rest     { border-color: var(--border); color: var(--text-dim); }
+  .status-paused   { border-color: var(--border-strong); color: var(--text-dim); }
+  .status-finished { border-color: var(--border-strong); color: var(--text); }
+
+  .time-display {
+    font-size: min(5em, 90px);
+    font-weight: 200; font-variant-numeric: tabular-nums;
+    font-family: var(--font-family);
+    line-height: 1; margin: 0 0 18px; letter-spacing: -0.02em;
+    text-shadow: 0 0 24px rgba(128,128,128,0.12);
+  }
+  .current-exercise {
+    font-size: 0.95em; font-weight: 600; letter-spacing: 0.18em;
+    text-transform: uppercase; margin: 14px 0 6px; min-height: 1.4em;
+  }
+  .exercise-context {
+    color: var(--text-dim); font-size: 0.7em; letter-spacing: 0.15em;
+    text-transform: uppercase; min-height: 1.2em; margin-bottom: 6px;
+  }
+  .next-exercise {
+    color: var(--text-mute); font-size: 0.72em; letter-spacing: 0.15em;
+    text-transform: uppercase; min-height: 1.2em; margin-bottom: 24px;
+  }
+
+  .controls { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button {
+    border: 1px solid var(--border-strong); background: var(--btn-bg);
+    color: var(--text); padding: 11px 22px; font-size: 0.78em; font-weight: 600;
+    letter-spacing: 0.18em; text-transform: uppercase; cursor: pointer;
+    border-radius: var(--r-md); font-family: inherit;
+    transition: background .15s, border-color .15s, color .15s, transform .1s;
+  }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .3; cursor: not-allowed; }
+  button:hover:not(:disabled) {
+    background: var(--btn-bg-hover); border-color: var(--btn-border-hover);
+  }
+  .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .btn-primary:hover:not(:disabled) { opacity: .9; }
+
+  .volume-section {
+    border-top: 1px solid var(--border); padding-top: 18px; margin-top: 24px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .volume-bar { display: flex; align-items: center; gap: 14px; }
+  .vol-label {
+    font-size: 0.68em; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--text-dim); min-width: 90px; text-align: left;
+  }
+  .vol-value {
+    font-size: 0.8em; color: var(--text-dim);
+    min-width: 3em; text-align: right;
+  }
+  input[type="range"] {
+    flex: 1; -webkit-appearance: none; appearance: none;
+    height: 3px; background: rgba(128,128,128,0.25);
+    border-radius: 999px; outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; background: var(--text); border-radius: 50%;
+    cursor: pointer; box-shadow: 0 0 0 4px rgba(128,128,128,0.15);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; background: var(--text);
+    border-radius: 50%; border: none; cursor: pointer;
+  }
+
+  .exercises-card {
+    background: rgba(var(--surface-rgb), var(--surface-opacity));
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+    backdrop-filter: blur(var(--blur)) saturate(140%);
+    border: 1px solid var(--border); border-radius: var(--r-xl);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
+    padding: 20px 24px 22px; transition: opacity .2s;
+  }
+  .exercises-card.disabled { opacity: .45; pointer-events: none; }
+  .exercises-card h2 {
+    margin: 0 0 16px; font-size: 0.72em; font-weight: 600;
+    letter-spacing: 0.22em; text-transform: uppercase; color: var(--text-dim);
+  }
+  .empty-list {
+    color: var(--text-mute); text-align: center; padding: 24px 0;
+    font-size: 0.72em; letter-spacing: 0.18em; text-transform: uppercase;
+  }
+
+  .exercise-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 12px 14px 16px;
+    background: var(--item-bg);
+    border: 1px solid var(--item-border);
+    border-left: 3px solid var(--border-strong);
+    border-radius: var(--r-md);
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, transform .1s;
+  }
+  .exercise-item:hover {
+    background: var(--item-bg-hover);
+    border-color: var(--item-border-hover);
+    transform: translateY(-1px);
+  }
+  .exercise-item-info { flex: 1; min-width: 0; }
+  .exercise-item-title {
+    font-size: 0.95em; font-weight: 600; margin-bottom: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .exercise-item-meta {
+    font-size: 0.68em; color: var(--text-dim); letter-spacing: 0.08em;
+  }
+  .exercise-item-arrow {
+    color: var(--text-mute);
+    font-size: calc(1.1em * var(--icon-scale));
+    padding: 0 4px;
+    line-height: 1;
+  }
+  .ex-delete {
+    background: transparent; color: var(--text-mute);
+    font-size: calc(1.25em * var(--icon-scale));
+    padding: 4px 12px;
+    border: 1px solid transparent; border-radius: var(--r-sm);
+    letter-spacing: 0; font-weight: 400;
+    line-height: 1;
+    transition: all .15s;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .ex-delete:hover {
+    color: var(--text); border-color: var(--border-strong);
+    background: var(--btn-bg-hover);
+  }
+
+  .detail-header {
+    display: flex; align-items: center; margin-bottom: 18px;
+    padding-bottom: 14px; border-bottom: 1px solid var(--border);
+  }
+  .btn-back { padding: 8px 16px; font-size: 0.7em; }
+
+  .detail-name-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .detail-name-input {
+    flex: 1; min-width: 0; padding: 10px 12px;
+    background: var(--input-bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); color: var(--text);
+    font-size: 1em; font-weight: 600; letter-spacing: 0.05em;
+    font-family: inherit; transition: border-color .15s, background .15s;
+  }
+  .detail-name-input:focus {
+    outline: none; border-color: var(--border-strong);
+    background: var(--input-bg-focus);
+  }
+  .detail-color-input {
+    width: 40px; height: 40px; padding: 0;
+    border: 1px solid var(--border); border-radius: var(--r-sm);
+    cursor: pointer; background: var(--bg);
+    -webkit-appearance: none; appearance: none; overflow: hidden;
+  }
+  .detail-color-input::-webkit-color-swatch-wrapper { padding: 0; }
+  .detail-color-input::-webkit-color-swatch { border: none; border-radius: var(--r-sm); }
+  .detail-color-input::-moz-color-swatch { border: none; border-radius: var(--r-sm); }
+
+  .meta-field {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 14px;
+  }
+  .field-label {
+    font-size: 0.68em; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--text-dim);
+  }
+  .meta-field input[type="number"] {
+    width: 60px; padding: 8px 6px;
+    background: var(--input-bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); color: var(--text);
+    font-size: 0.88em; font-family: inherit;
+    text-align: center; transition: border-color .15s, background .15s;
+  }
+  .meta-field input[type="number"]:focus {
+    outline: none; border-color: var(--border-strong);
+    background: var(--input-bg-focus);
+  }
+  .unit {
+    font-size: 0.68em; color: var(--text-mute);
+    letter-spacing: 0.15em; text-transform: uppercase;
+  }
+
+  .checkbox-label {
+    display: flex; align-items: center; gap: 7px;
+    cursor: pointer; user-select: none;
+    font-size: 0.68em; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--text-dim);
+  }
+  .checkbox-label:hover { color: var(--text); }
+  .checkbox-label input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none;
+    width: 16px; height: 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--input-bg);
+    cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+    transition: all .15s;
+  }
+  .checkbox-label input[type="checkbox"]:checked {
+    background: var(--text);
+    border-color: var(--text);
+  }
+  .checkbox-label input[type="checkbox"]:checked::after {
+    content: '✓';
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--bg);
+    font-size: 11px; font-weight: 700;
+    line-height: 1;
+  }
+
+  .rest-group {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 12px;
+    background: rgba(128,128,128,0.06);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    margin-bottom: 10px;
+  }
+  .rest-group input[type="number"] {
+    width: 56px; padding: 8px 6px;
+    background: var(--input-bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); color: var(--text);
+    font-size: 0.88em; font-family: inherit;
+    text-align: center;
+  }
+  .rest-group input[type="number"]:disabled { opacity: .4; cursor: not-allowed; }
+
+  .interval-section-header {
+    font-size: 0.68em; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--text-dim);
+    margin: 18px 0 10px;
+  }
+  .interval-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .interval-row input[type="text"] {
+    flex: 1; min-width: 0; padding: 8px 10px;
+    background: var(--input-bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); color: var(--text);
+    font-size: 0.88em; font-family: inherit;
+    transition: border-color .15s, background .15s;
+  }
+  .interval-row input[type="number"] {
+    width: 60px; padding: 8px 6px;
+    background: var(--input-bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); color: var(--text);
+    font-size: 0.88em; font-family: inherit;
+    text-align: center; transition: border-color .15s, background .15s;
+  }
+  .interval-row input:focus {
+    outline: none; border-color: var(--border-strong);
+    background: var(--input-bg-focus);
+  }
+  .interval-delete {
+    background: transparent; color: var(--text-mute);
+    font-size: calc(1.25em * var(--icon-scale));
+    padding: 4px 12px;
+    border: 1px solid transparent; border-radius: var(--r-sm);
+    letter-spacing: 0; font-weight: 400;
+    line-height: 1;
+    transition: all .15s;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .interval-delete:hover {
+    color: var(--text); border-color: var(--border-strong);
+    background: var(--btn-bg-hover);
+  }
+  .add-interval {
+    width: 100%; margin-top: 4px; padding: 9px;
+    background: transparent; color: var(--text-dim);
+    border: 1px dashed var(--border-strong); border-radius: var(--r-sm);
+    font-size: 0.7em; letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .add-interval:hover {
+    color: var(--text); border-color: var(--btn-border-hover);
+    background: var(--btn-bg-hover);
+  }
+  .btn-delete-exercise {
+    width: 100%; margin-top: 22px; padding: 10px;
+    background: transparent; color: #c07a7a;
+    border: 1px solid rgba(180,80,80,0.35); border-radius: var(--r-md);
+    font-size: 0.72em; letter-spacing: 0.18em; text-transform: uppercase;
+  }
+  .btn-delete-exercise:hover {
+    color: #e74c3c; border-color: rgba(231,76,60,0.6);
+    background: rgba(231,76,60,0.08);
+  }
+  .add-button {
+    width: 100%; margin-top: 4px; padding: 12px;
+    background: transparent; color: var(--text-dim);
+    border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+    letter-spacing: 0.18em; text-transform: uppercase;
+  }
+  .add-button:hover {
+    color: var(--text); border-color: var(--btn-border-hover);
+    background: var(--btn-bg-hover);
+  }
+
+  /* --- Компактные настройки --- */
+  #settingsView .exercises-card { padding: 10px 20px 12px; }
+  #settingsView .exercises-card h2 { margin: 4px 0 8px; }
+
+  .s-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    min-height: 42px;
+  }
+  .s-row:last-child { border-bottom: none; }
+  .s-label {
+    flex-shrink: 0;
+    width: 96px;
+    font-size: 0.64em;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    line-height: 1.15;
+  }
+  .s-control {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .s-slider-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .s-slider-wrap input[type="range"] { flex: 1; min-width: 40px; }
+  .s-value {
+    flex-shrink: 0;
+    font-size: 0.72em;
+    color: var(--text-dim);
+    min-width: 36px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .s-select {
+    flex: 1;
+    min-width: 70px;
+    padding: 7px 8px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.78em;
+    cursor: pointer;
+  }
+  .s-select:focus { outline: none; border-color: var(--border-strong); }
+
+  .seg-toggle {
+    flex: 1;
+    display: flex;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-sm);
+    overflow: hidden;
+    background: var(--input-bg);
+    min-width: 0;
+  }
+  .seg-btn {
+    flex: 1;
+    padding: 7px 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 0.62em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    font-family: inherit;
+    border-radius: 0;
+    transition: background .15s, color .15s;
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .seg-btn.active { background: var(--text); color: var(--bg); }
+  .seg-btn:hover:not(.active) { background: var(--btn-bg-hover); color: var(--text); }
+
+  .complete-overlay {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000; pointer-events: none;
+    opacity: 0; transition: opacity .45s ease;
+  }
+  .complete-overlay.show { opacity: 1; pointer-events: auto; }
+  .complete-label {
+    font-family: inherit; font-size: 2.4em; font-weight: 600;
+    letter-spacing: 0.35em; text-transform: uppercase;
+    color: var(--text);
+    padding: 30px 60px 30px 72px;
+    background: rgba(var(--surface-rgb), var(--surface-opacity));
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-xl);
+    box-shadow: 0 12px 48px rgba(0,0,0,0.4),
+                inset 0 1px 0 rgba(255,255,255,0.06);
+    text-align: center;
+    transform: scale(0.92);
+    transition: transform .45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    text-shadow: 0 0 28px rgba(128,128,128,0.15);
+  }
+  .complete-overlay.show .complete-label { transform: scale(1); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Интервальный таймер</h1>
+    <button class="btn-settings" id="settingsBtn" title="Настройки">
+      <span class="gear">⚙</span>
+    </button>
+  </div>
+
+  <div id="listView">
+    <div class="exercises-card">
+      <h2>Упражнения</h2>
+      <div id="exerciseList"></div>
+      <button class="add-button" id="addExercise">+ Добавить упражнение</button>
+    </div>
+  </div>
+
+  <div id="detailView" style="display:none">
+    <div class="detail-header">
+      <button class="btn-back" id="backBtn">← К списку</button>
+    </div>
+
+    <div class="timer-card" id="timerCard">
+      <div class="status-indicator status-idle" id="statusIndicator">Готов</div>
+      <div class="time-display" id="timeDisplay">00:00</div>
+      <div class="current-exercise" id="currentExercise">Ожидание старта</div>
+      <div class="exercise-context" id="exerciseContext"></div>
+      <div class="next-exercise" id="nextExercise"></div>
+
+      <div class="controls">
+        <button class="btn-primary" id="startBtn">Старт</button>
+        <button id="pauseBtn" disabled>Пауза</button>
+        <button id="stopBtn" disabled>Стоп</button>
+      </div>
+
+      <div class="volume-section">
+        <div class="volume-bar">
+          <span class="vol-label">Голос</span>
+          <input type="range" id="voiceVolume" min="0" max="100" value="80">
+          <span class="vol-value" id="voiceVolumeValue">80%</span>
+        </div>
+        <div class="volume-bar">
+          <span class="vol-label">Сигналы</span>
+          <input type="range" id="beepVolume" min="0" max="100" value="70">
+          <span class="vol-value" id="beepVolumeValue">70%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="exercises-card" id="settingsCard">
+      <h2>Настройки упражнения</h2>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+
+  <div id="settingsView" style="display:none">
+    <div class="detail-header">
+      <button class="btn-back" id="settingsBackBtn">← Назад</button>
+    </div>
+    <div class="exercises-card">
+      <h2>Общие настройки</h2>
+      <div id="settingsContent"></div>
+    </div>
+  </div>
+</div>
+
+<div class="complete-overlay" id="completeOverlay">
+  <div class="complete-label">Завершено</div>
+</div>
+
+<script>
+const PREP_DURATION = 4;
+const COLORS = ['#b03a2e','#2471a3','#1e8449','#7d3c98','#b9770e',
+                '#117a65','#a93226','#2e4053','#1b4f72','#7e5109'];
+const STORAGE_KEY = 'intervalTimer_data_v1';
+
+const FONT_FAMILIES = {
+  system:  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  serif:   "Georgia, 'Times New Roman', serif",
+  mono:    "'SF Mono', ui-monospace, Menlo, Consolas, monospace",
+  rounded: "'SF Pro Rounded', 'Arial Rounded MT Bold', system-ui, sans-serif"
+};
+
+const DEFAULT_SETTINGS = {
+  theme: 'dark',
+  fontSize: 15,
+  fontFamily: 'system',
+  fontWeight: 'normal',
+  fontStyle: 'normal',
+  iconSize: 1,
+  transparency: 0.6,
+  volumetric: true
+};
+
+const DEFAULT_EXERCISES = [
+  { name: 'Отжимания', color: COLORS[1], sets: 3,
+    restBetweenSets: 30, restBetweenSetsEnabled: true,
+    restBetweenIntervals: 10, restBetweenIntervalsEnabled: false,
+    intervals: [{ name: 'Работа', duration: 20 }, { name: 'Ускорение', duration: 10 }] },
+  { name: 'Приседания', color: COLORS[2], sets: 3,
+    restBetweenSets: 30, restBetweenSetsEnabled: true,
+    restBetweenIntervals: 10, restBetweenIntervalsEnabled: false,
+    intervals: [{ name: 'Работа', duration: 30 }] }
+];
+
+let exercises = [];
+let voiceVolume = 0.8;
+let beepVolume  = 0.7;
+let settings = { ...DEFAULT_SETTINGS };
+
+let state = {
+  phase: 'idle', schedule: [], stepIndex: 0, phaseEnd: 0, beepsDone: {},
+  pausedRemaining: 0, pausedStepIndex: 0, pausedBeepsDone: null,
+};
+let timerInterval = null;
+let currentView = 'list';
+let editingIndex = null;
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (typeof data !== 'object' || data === null) return null;
+    return data;
+  } catch (e) { return null; }
+}
+function saveData() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      exercises, voiceVolume, beepVolume, settings
+    }));
+  } catch (e) {}
+}
+let saveTimeout = null;
+function scheduleSave() {
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(saveData, 250);
+}
+
+const saved = loadData();
+if (saved && Array.isArray(saved.exercises)) {
+  exercises = saved.exercises;
+  if (typeof saved.voiceVolume === 'number') voiceVolume = Math.min(1, Math.max(0, saved.voiceVolume));
+  if (typeof saved.beepVolume  === 'number') beepVolume  = Math.min(1, Math.max(0, saved.beepVolume));
+  if (saved.settings && typeof saved.settings === 'object') {
+    Object.assign(settings, saved.settings);
+  }
+} else {
+  exercises = JSON.parse(JSON.stringify(DEFAULT_EXERCISES));
+}
+/* Миграция */
+if (typeof settings.transparency !== 'number') settings.transparency = 0.6;
+if (typeof settings.volumetric !== 'boolean') settings.volumetric = true;
+exercises.forEach(ex => {
+  if (typeof ex.restBetweenSetsEnabled !== 'boolean') ex.restBetweenSetsEnabled = true;
+  if (typeof ex.restBetweenIntervals !== 'number') ex.restBetweenIntervals = 10;
+  if (typeof ex.restBetweenIntervalsEnabled !== 'boolean') ex.restBetweenIntervalsEnabled = false;
+});
+
+function applySettings() {
+  const html = document.documentElement;
+  html.style.setProperty('--base-font', settings.fontSize + 'px');
+  html.style.setProperty('--font-family', FONT_FAMILIES[settings.fontFamily] || FONT_FAMILIES.system);
+  html.style.setProperty('--font-weight', settings.fontWeight === 'bold' ? '600' : '400');
+  html.style.setProperty('--font-style', settings.fontStyle === 'italic' ? 'italic' : 'normal');
+  html.style.setProperty('--icon-scale', settings.iconSize);
+  html.style.setProperty('--surface-opacity', settings.transparency);
+  html.setAttribute('data-theme', settings.theme);
+  html.setAttribute('data-volumetric', settings.volumetric ? 'on' : 'off');
+}
+
+const voiceSlider = document.getElementById('voiceVolume');
+const voiceValue  = document.getElementById('voiceVolumeValue');
+const beepSlider  = document.getElementById('beepVolume');
+const beepValue   = document.getElementById('beepVolumeValue');
+const completeOverlay = document.getElementById('completeOverlay');
+
+voiceSlider.value = Math.round(voiceVolume * 100);
+voiceValue.textContent = Math.round(voiceVolume * 100) + '%';
+beepSlider.value = Math.round(beepVolume * 100);
+beepValue.textContent = Math.round(beepVolume * 100) + '%';
+
+voiceSlider.addEventListener('input', () => {
+  voiceVolume = parseInt(voiceSlider.value, 10) / 100;
+  voiceValue.textContent = voiceSlider.value + '%';
+  scheduleSave();
+});
+beepSlider.addEventListener('input', () => {
+  beepVolume = parseInt(beepSlider.value, 10) / 100;
+  beepValue.textContent = beepSlider.value + '%';
+  scheduleSave();
+});
+
+/* АУДИО */
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function beep(freq, duration, baseVolume) {
+  if (beepVolume <= 0) return;
+  initAudio();
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine'; osc.frequency.value = freq;
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  const v = Math.min(1, baseVolume * beepVolume);
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(v, t + 0.01);
+  gain.gain.setValueAtTime(v, t + duration - 0.01);
+  gain.gain.linearRampToValueAtTime(0, t + duration);
+  osc.start(t); osc.stop(t + duration);
+}
+const shortBeep = () => beep(900, 0.12, 0.6);
+const longBeep  = () => beep(900, 1.0,  0.7);
+
+function playGong(freq, volume, duration, startDelay) {
+  if (beepVolume <= 0) return;
+  initAudio();
+  const t0 = audioCtx.currentTime + (startDelay || 0);
+  const v = Math.min(1, volume * beepVolume);
+  if (v <= 0) return;
+  [{mult:1.0,amp:1.0},{mult:2.0,amp:0.55},{mult:2.4,amp:0.35},
+   {mult:3.6,amp:0.22},{mult:4.8,amp:0.14}].forEach(p => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine'; osc.frequency.value = freq * p.mult;
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(v * p.amp, t0 + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.start(t0); osc.stop(t0 + duration + 0.05);
+  });
+}
+function tripleGong() {
+  if (beepVolume <= 0) return;
+  initAudio();
+  playGong(180, 0.75, 1.9, 0.0);
+  playGong(180, 0.70, 1.9, 0.5);
+  playGong(180, 0.65, 2.3, 1.0);
+}
+function speak(text) {
+  if (!('speechSynthesis' in window) || voiceVolume <= 0) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ru-RU'; u.rate = 1; u.volume = voiceVolume;
+  window.speechSynthesis.speak(u);
+}
+
+/* ОВЕРЛЕЙ */
+let completeTimer = null;
+function showComplete() {
+  completeOverlay.classList.add('show');
+  if (completeTimer) clearTimeout(completeTimer);
+  completeTimer = setTimeout(() => {
+    completeOverlay.classList.remove('show');
+    completeTimer = null;
+  }, 3800);
+}
+function hideComplete() {
+  if (completeTimer) { clearTimeout(completeTimer); completeTimer = null; }
+  completeOverlay.classList.remove('show');
+}
+completeOverlay.addEventListener('click', hideComplete);
+
+/* РАСПИСАНИЕ */
+function buildSchedule(ex) {
+  const steps = [{
+    type: 'prep', name: 'Приготовьтесь', duration: PREP_DURATION,
+    color: ex.color, exerciseName: ex.name || 'Упражнение'
+  }];
+  if (ex.intervals.length === 0) return steps;
+  for (let set = 0; set < ex.sets; set++) {
+    ex.intervals.forEach((intv, idx) => {
+      steps.push({
+        type: 'interval', name: intv.name || 'Интервал',
+        duration: intv.duration, color: ex.color,
+        exerciseName: ex.name || 'Упражнение',
+        setNum: set + 1, totalSets: ex.sets,
+      });
+      if (idx < ex.intervals.length - 1 &&
+          ex.restBetweenIntervalsEnabled && ex.restBetweenIntervals > 0) {
+        steps.push({
+          type: 'rest-interval', name: 'Отдых',
+          duration: ex.restBetweenIntervals, color: ex.color,
+          exerciseName: ex.name || 'Упражнение',
+          setNum: set + 1, totalSets: ex.sets,
+          afterInterval: intv.name || 'Интервал'
+        });
+      }
+    });
+    if (set < ex.sets - 1 && ex.restBetweenSetsEnabled && ex.restBetweenSets > 0) {
+      steps.push({
+        type: 'rest-set', name: 'Отдых между сетами',
+        duration: ex.restBetweenSets, color: ex.color,
+        exerciseName: ex.name || 'Упражнение',
+        setNum: set + 1, totalSets: ex.sets,
+      });
+    }
+  }
+  return steps;
+}
+
+function validateExercise(ex) {
+  if (!ex) { alert('Упражнение не выбрано'); return false; }
+  if (ex.intervals.length === 0) { alert('Добавьте хотя бы один интервал'); return false; }
+  if (ex.sets < 1) { alert('Минимум 1 сет'); return false; }
+  for (const intv of ex.intervals) {
+    if (intv.duration < 1) { alert('Некорректная длительность интервала'); return false; }
+  }
+  return true;
+}
+
+/* ТАЙМЕР */
+function startWorkout() {
+  if (state.phase !== 'idle' && state.phase !== 'finished') return;
+  const ex = exercises[editingIndex];
+  if (!validateExercise(ex)) return;
+  hideComplete(); initAudio();
+  state.schedule = buildSchedule(ex);
+  state.stepIndex = 0;
+  state.phase = 'running';
+  speak('Приготовьтесь');
+  startStep();
+  updateButtons();
+}
+function startStep() {
+  const step = state.schedule[state.stepIndex];
+  state.phaseEnd = Date.now() + step.duration * 1000;
+  state.beepsDone = step.duration >= 4 ? { '3000': false, '2000': false } : {};
+  if (!timerInterval) timerInterval = setInterval(tick, 50);
+  updateDisplay();
+}
+function tick() {
+  if (state.phase !== 'running') return;
+  const remaining = state.phaseEnd - Date.now();
+  if (remaining <= 0) { onStepEnd(); return; }
+  const step = state.schedule[state.stepIndex];
+  if (step.duration >= 4) {
+    if (remaining <= 3000 && !state.beepsDone['3000']) {
+      state.beepsDone['3000'] = true; shortBeep();
+    }
+    if (remaining <= 2000 && !state.beepsDone['2000']) {
+      state.beepsDone['2000'] = true; shortBeep();
+    }
+  }
+  updateDisplay();
+}
+function onStepEnd() {
+  state.stepIndex++;
+  if (state.stepIndex >= state.schedule.length) {
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    state.phase = 'finished';
+    tripleGong();
+    showComplete();
+    updateDisplay(); updateButtons();
+    setTimeout(() => {
+      if (state.phase === 'finished') speak('Упражнение завершено');
+    }, 2500);
+    return;
+  }
+  longBeep();
+  const nextStep = state.schedule[state.stepIndex];
+  speak(nextStep.name);
+  startStep();
+}
+function pauseWorkout() {
+  if (state.phase !== 'running') return;
+  state.pausedRemaining = state.phaseEnd - Date.now();
+  state.pausedStepIndex = state.stepIndex;
+  state.pausedBeepsDone = { ...state.beepsDone };
+  state.phase = 'paused';
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  updateDisplay(); updateButtons();
+}
+function resumeWorkout() {
+  if (state.phase !== 'paused') return;
+  state.phaseEnd   = Date.now() + state.pausedRemaining;
+  state.stepIndex  = state.pausedStepIndex;
+  state.beepsDone  = { ...state.pausedBeepsDone };
+  state.phase      = 'running';
+  if (!timerInterval) timerInterval = setInterval(tick, 50);
+  updateDisplay(); updateButtons();
+}
+function stopWorkout() {
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  state.phase = 'idle'; state.stepIndex = 0; state.schedule = []; state.beepsDone = {};
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  hideComplete();
+  updateDisplay(); updateButtons();
+}
+
+/* ОТОБРАЖЕНИЕ */
+function updateDisplay() {
+  const timeDisplay     = document.getElementById('timeDisplay');
+  const currentExercise = document.getElementById('currentExercise');
+  const exerciseContext = document.getElementById('exerciseContext');
+  const nextExercise    = document.getElementById('nextExercise');
+  const statusIndicator = document.getElementById('statusIndicator');
+  const timerCard       = document.getElementById('timerCard');
+
+  if (state.phase === 'idle') {
+    statusIndicator.textContent = 'Готов';
+    statusIndicator.className   = 'status-indicator status-idle';
+    timeDisplay.textContent = '00:00';
+    currentExercise.textContent = 'Ожидание старта';
+    if (editingIndex !== null && exercises[editingIndex]) {
+      exerciseContext.textContent = exercises[editingIndex].name || 'Упражнение';
+      timerCard.style.borderTopColor = exercises[editingIndex].color || '';
+    } else {
+      exerciseContext.textContent = '';
+      timerCard.style.borderTopColor = '';
+    }
+    nextExercise.textContent = '';
+    return;
+  }
+  if (state.phase === 'finished') {
+    statusIndicator.textContent = 'Завершено';
+    statusIndicator.className   = 'status-indicator status-finished';
+    timeDisplay.textContent = '00:00';
+    currentExercise.textContent = 'Упражнение завершено';
+    exerciseContext.textContent = editingIndex !== null && exercises[editingIndex]
+      ? (exercises[editingIndex].name || 'Упражнение') : '';
+    nextExercise.textContent = '';
+    timerCard.style.borderTopColor = 'var(--border-strong)';
+    return;
+  }
+  let step, remaining, currentStepIdx;
+  if (state.phase === 'paused') {
+    currentStepIdx = state.pausedStepIndex;
+    step = state.schedule[currentStepIdx];
+    remaining = state.pausedRemaining;
+  } else {
+    currentStepIdx = state.stepIndex;
+    step = state.schedule[currentStepIdx];
+    remaining = state.phaseEnd - Date.now();
+  }
+  if (!step) return;
+  if (remaining < 0) remaining = 0;
+
+  let statusText, statusClass;
+  if (state.phase === 'paused') { statusText = 'Пауза'; statusClass = 'status-paused'; }
+  else if (step.type === 'prep') { statusText = 'Подготовка'; statusClass = 'status-running'; }
+  else if (step.type === 'rest-set' || step.type === 'rest-interval') {
+    statusText = 'Отдых'; statusClass = 'status-rest';
+  } else { statusText = 'Выполнение'; statusClass = 'status-running'; }
+  statusIndicator.textContent = statusText;
+  statusIndicator.className   = 'status-indicator ' + statusClass;
+
+  const totalSec = Math.ceil(remaining / 1000);
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  timeDisplay.textContent = `${mm}:${ss}`;
+
+  currentExercise.textContent = step.name;
+  if (step.type === 'prep') {
+    exerciseContext.textContent = step.exerciseName;
+  } else if (step.type === 'rest-set') {
+    exerciseContext.textContent = step.exerciseName + ' · отдых после сета ' + step.setNum + '/' + step.totalSets;
+  } else if (step.type === 'rest-interval') {
+    exerciseContext.textContent = step.exerciseName + ' · отдых после «' + step.afterInterval + '» (сет ' + step.setNum + '/' + step.totalSets + ')';
+  } else {
+    exerciseContext.textContent = step.exerciseName + ' · сет ' + step.setNum + '/' + step.totalSets;
+  }
+  const nextStep = state.schedule[currentStepIdx + 1];
+  if (nextStep) {
+    nextExercise.textContent = (step.type === 'prep' ? 'Первый — ' : 'Далее — ') + nextStep.name;
+  } else {
+    nextExercise.textContent = 'Последний интервал';
+  }
+  timerCard.style.borderTopColor = step.color;
+}
+
+function updateButtons() {
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const stopBtn  = document.getElementById('stopBtn');
+  const settingsCard = document.getElementById('settingsCard');
+
+  const editingDisabled = state.phase === 'running' || state.phase === 'paused';
+  settingsCard.classList.toggle('disabled', editingDisabled);
+
+  if (state.phase === 'idle' || state.phase === 'finished') {
+    startBtn.disabled = false; startBtn.textContent = 'Старт';
+    pauseBtn.disabled = true; pauseBtn.textContent = 'Пауза';
+    stopBtn.disabled = state.phase === 'idle';
+  } else if (state.phase === 'paused') {
+    startBtn.disabled = false; startBtn.textContent = 'Продолжить';
+    pauseBtn.disabled = true; stopBtn.disabled = false;
+  } else {
+    startBtn.disabled = true; pauseBtn.disabled = false;
+    pauseBtn.textContent = 'Пауза'; stopBtn.disabled = false;
+  }
+}
+
+/* НАВИГАЦИЯ */
+function render() {
+  const listView = document.getElementById('listView');
+  const detailView = document.getElementById('detailView');
+  const settingsView = document.getElementById('settingsView');
+
+  listView.style.display     = currentView === 'list'     ? '' : 'none';
+  detailView.style.display   = currentView === 'detail'   ? '' : 'none';
+  settingsView.style.display = currentView === 'settings' ? '' : 'none';
+
+  if (currentView === 'list') renderExerciseList();
+  else if (currentView === 'detail') renderExerciseDetail();
+  else if (currentView === 'settings') renderSettings();
+}
+function openExercise(idx) {
+  if (state.phase === 'running' || state.phase === 'paused') stopWorkout();
+  hideComplete();
+  state.phase = 'idle'; state.schedule = []; state.stepIndex = 0;
+  currentView = 'detail'; editingIndex = idx;
+  render(); updateDisplay(); updateButtons();
+}
+function closeExercise() {
+  if (state.phase === 'running' || state.phase === 'paused') {
+    if (!confirm('Остановить тренировку?')) return;
+    stopWorkout();
+  }
+  hideComplete();
+  currentView = 'list'; editingIndex = null;
+  render();
+}
+function openSettings() {
+  if (state.phase === 'running' || state.phase === 'paused') {
+    if (!confirm('Остановить тренировку?')) return;
+    stopWorkout();
+  }
+  hideComplete();
+  currentView = 'settings';
+  render();
+}
+function closeSettings() {
+  currentView = 'list';
+  render();
+}
+
+/* СПИСОК УПРАЖНЕНИЙ */
+function pluralSets(n) {
+  if (n % 10 === 1 && n % 100 !== 11) return 'сет';
+  if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return 'сета';
+  return 'сетов';
+}
+
+function renderExerciseList() {
+  const list = document.getElementById('exerciseList');
+  list.innerHTML = '';
+  if (exercises.length === 0) {
+    list.innerHTML = '<div class="empty-list">Нет упражнений</div>';
+    return;
+  }
+  exercises.forEach((ex, i) => {
+    const item = document.createElement('div');
+    item.className = 'exercise-item';
+    item.style.borderLeftColor = ex.color;
+
+    const info = document.createElement('div');
+    info.className = 'exercise-item-info';
+    const title = document.createElement('div');
+    title.className = 'exercise-item-title';
+    title.textContent = ex.name || 'Упражнение ' + (i + 1);
+
+    const totalDur = ex.intervals.reduce((s, x) => s + (x.duration || 0), 0);
+    const meta = document.createElement('div');
+    meta.className = 'exercise-item-meta';
+    let metaText = ex.sets + ' ' + pluralSets(ex.sets) +
+      ' · ' + ex.intervals.length + ' инт.' +
+      ' · ' + totalDur + ' сек';
+    if (ex.restBetweenSetsEnabled) metaText += ' · отдых ' + ex.restBetweenSets + ' сек';
+    meta.textContent = metaText;
+    info.append(title, meta);
+
+    const arrow = document.createElement('div');
+    arrow.className = 'exercise-item-arrow';
+    arrow.textContent = '→';
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'ex-delete';
+    delBtn.type = 'button';
+    delBtn.textContent = '×';
+    delBtn.title = 'Удалить упражнение';
+    delBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      /* Ищем по ссылке — надёжнее, чем использовать индекс из замыкания */
+      const idx = exercises.indexOf(ex);
+      if (idx === -1) return;
+      exercises.splice(idx, 1);
+      scheduleSave();
+      renderExerciseList();
+    });
+
+    item.append(info, arrow, delBtn);
+    item.addEventListener('click', () => openExercise(i));
+    list.appendChild(item);
+  });
+}
+
+/* НАСТРОЙКИ УПРАЖНЕНИЯ */
+function renderExerciseDetail() {
+  const ex = exercises[editingIndex];
+  if (!ex) { closeExercise(); return; }
+  const container = document.getElementById('detailContent');
+  container.innerHTML = '';
+
+  const nameRow = document.createElement('div');
+  nameRow.className = 'detail-name-row';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text'; nameInput.className = 'detail-name-input';
+  nameInput.value = ex.name; nameInput.placeholder = 'Название упражнения';
+  nameInput.addEventListener('input', e => {
+    ex.name = e.target.value; scheduleSave(); updateDisplay();
+  });
+  const colorInput = document.createElement('input');
+  colorInput.type = 'color'; colorInput.className = 'detail-color-input';
+  colorInput.value = ex.color;
+  colorInput.addEventListener('input', e => {
+    ex.color = e.target.value; scheduleSave(); updateDisplay();
+  });
+  nameRow.append(nameInput, colorInput);
+  container.appendChild(nameRow);
+
+  const setsField = document.createElement('div');
+  setsField.className = 'meta-field';
+  const setsLabel = document.createElement('span');
+  setsLabel.className = 'field-label'; setsLabel.textContent = 'Сеты';
+  const setsInput = document.createElement('input');
+  setsInput.type = 'number'; setsInput.value = ex.sets;
+  setsInput.min = 1; setsInput.max = 99;
+  setsInput.addEventListener('input', e => {
+    const v = parseInt(e.target.value, 10);
+    if (!isNaN(v) && v >= 1) { ex.sets = Math.min(99, v); scheduleSave(); }
+  });
+  setsField.append(setsLabel, setsInput);
+  container.appendChild(setsField);
+
+  const rbsGroup = document.createElement('div');
+  rbsGroup.className = 'rest-group';
+  const rbsCheckbox = document.createElement('input');
+  rbsCheckbox.type = 'checkbox';
+  rbsCheckbox.id = 'rbs-check';
+  rbsCheckbox.checked = ex.restBetweenSetsEnabled;
+  const rbsLabel = document.createElement('label');
+  rbsLabel.className = 'checkbox-label';
+  rbsLabel.htmlFor = 'rbs-check';
+  rbsLabel.textContent = 'Отдых между сетами';
+  const rbsTime = document.createElement('input');
+  rbsTime.type = 'number'; rbsTime.value = ex.restBetweenSets;
+  rbsTime.min = 0; rbsTime.max = 600;
+  rbsTime.disabled = !ex.restBetweenSetsEnabled;
+  const rbsUnit = document.createElement('span');
+  rbsUnit.className = 'unit'; rbsUnit.textContent = 'сек';
+  rbsCheckbox.addEventListener('change', () => {
+    ex.restBetweenSetsEnabled = rbsCheckbox.checked;
+    rbsTime.disabled = !rbsCheckbox.checked;
+    scheduleSave();
+  });
+  rbsTime.addEventListener('input', e => {
+    const v = parseInt(e.target.value, 10);
+    if (!isNaN(v) && v >= 0) { ex.restBetweenSets = Math.min(600, v); scheduleSave(); }
+  });
+  rbsGroup.append(rbsCheckbox, rbsLabel, rbsTime, rbsUnit);
+  container.appendChild(rbsGroup);
+
+  const rbiGroup = document.createElement('div');
+  rbiGroup.className = 'rest-group';
+  const rbiCheckbox = document.createElement('input');
+  rbiCheckbox.type = 'checkbox';
+  rbiCheckbox.id = 'rbi-check';
+  rbiCheckbox.checked = ex.restBetweenIntervalsEnabled;
+  const rbiLabel = document.createElement('label');
+  rbiLabel.className = 'checkbox-label';
+  rbiLabel.htmlFor = 'rbi-check';
+  rbiLabel.textContent = 'Отдых между интервалами';
+  const rbiTime = document.createElement('input');
+  rbiTime.type = 'number'; rbiTime.value = ex.restBetweenIntervals;
+  rbiTime.min = 0; rbiTime.max = 600;
+  rbiTime.disabled = !ex.restBetweenIntervalsEnabled;
+  const rbiUnit = document.createElement('span');
+  rbiUnit.className = 'unit'; rbiUnit.textContent = 'сек';
+  rbiCheckbox.addEventListener('change', () => {
+    ex.restBetweenIntervalsEnabled = rbiCheckbox.checked;
+    rbiTime.disabled = !rbiCheckbox.checked;
+    scheduleSave();
+  });
+  rbiTime.addEventListener('input', e => {
+    const v = parseInt(e.target.value, 10);
+    if (!isNaN(v) && v >= 0) { ex.restBetweenIntervals = Math.min(600, v); scheduleSave(); }
+  });
+  rbiGroup.append(rbiCheckbox, rbiLabel, rbiTime, rbiUnit);
+  container.appendChild(rbiGroup);
+
+  const intHeader = document.createElement('div');
+  intHeader.className = 'interval-section-header';
+  intHeader.textContent = 'Интервалы';
+  container.appendChild(intHeader);
+
+  ex.intervals.forEach((intv, intIdx) => {
+    const row = document.createElement('div');
+    row.className = 'interval-row';
+
+    const intName = document.createElement('input');
+    intName.type = 'text'; intName.value = intv.name;
+    intName.placeholder = 'Название интервала';
+    intName.addEventListener('input', e => { intv.name = e.target.value; scheduleSave(); });
+
+    const intDur = document.createElement('input');
+    intDur.type = 'number'; intDur.value = intv.duration;
+    intDur.min = 1; intDur.max = 3600;
+    intDur.addEventListener('input', e => {
+      const v = parseInt(e.target.value, 10);
+      if (!isNaN(v) && v >= 1) { intv.duration = Math.min(3600, v); scheduleSave(); }
+    });
+
+    const unit = document.createElement('span');
+    unit.className = 'unit'; unit.textContent = 'сек';
+
+    const intDel = document.createElement('button');
+    intDel.className = 'interval-delete'; intDel.textContent = '×';
+    intDel.title = 'Удалить интервал';
+    intDel.addEventListener('click', () => {
+      ex.intervals.splice(intIdx, 1); scheduleSave(); renderExerciseDetail();
+    });
+
+    row.append(intName, intDur, unit, intDel);
+    container.appendChild(row);
+  });
+
+  const addIntBtn = document.createElement('button');
+  addIntBtn.className = 'add-interval'; addIntBtn.textContent = '+ Интервал';
+  addIntBtn.addEventListener('click', () => {
+    ex.intervals.push({ name: 'Работа', duration: 30 });
+    scheduleSave(); renderExerciseDetail();
+  });
+  container.appendChild(addIntBtn);
+
+  const delExBtn = document.createElement('button');
+  delExBtn.className = 'btn-delete-exercise';
+  delExBtn.textContent = 'Удалить упражнение';
+  delExBtn.addEventListener('click', () => {
+    if (!confirm('Удалить упражнение "' + ex.name + '"?')) return;
+    exercises.splice(editingIndex, 1);
+    scheduleSave();
+    currentView = 'list'; editingIndex = null;
+    render();
+  });
+  container.appendChild(delExBtn);
+}
+
+/* ---- Хелперы для настроек ---- */
+function makeRow(label, controls) {
+  const row = document.createElement('div');
+  row.className = 's-row';
+  const lbl = document.createElement('span');
+  lbl.className = 's-label';
+  lbl.textContent = label;
+  const ctrl = document.createElement('div');
+  ctrl.className = 's-control';
+  controls.forEach(c => ctrl.appendChild(c));
+  row.append(lbl, ctrl);
+  return row;
+}
+function makeSlider({min, max, step, value, onInput, format}) {
+  const wrap = document.createElement('div');
+  wrap.className = 's-slider-wrap';
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = min; slider.max = max; slider.step = step; slider.value = value;
+  const val = document.createElement('span');
+  val.className = 's-value';
+  val.textContent = format(value);
+  slider.addEventListener('input', () => {
+    const v = parseFloat(slider.value);
+    onInput(v);
+    val.textContent = format(v);
+  });
+  wrap.append(slider, val);
+  return wrap;
+}
+function makeToggle(options) {
+  const toggle = document.createElement('div');
+  toggle.className = 'seg-toggle';
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'seg-btn' + (opt.active ? ' active' : '');
+    btn.textContent = opt.label;
+    btn.addEventListener('click', opt.onClick);
+    toggle.appendChild(btn);
+  });
+  return toggle;
+}
+
+/* ЭКРАН ОБЩИХ НАСТРОЕК (компактно, 5 строк) */
+function renderSettings() {
+  const container = document.getElementById('settingsContent');
+  container.innerHTML = '';
+
+  /* 1. Тема */
+  container.appendChild(makeRow('Тема', [
+    makeToggle([
+      { label: 'Тёмная', active: settings.theme === 'dark', onClick: () => {
+        settings.theme = 'dark'; applySettings(); scheduleSave(); renderSettings();
+      }},
+      { label: 'Светлая', active: settings.theme === 'light', onClick: () => {
+        settings.theme = 'light'; applySettings(); scheduleSave(); renderSettings();
+      }},
+    ])
+  ]));
+
+  /* 2. Прозрачность */
+  container.appendChild(makeRow('Прозрачность', [
+    makeSlider({
+      min: 15, max: 100, step: 5,
+      value: Math.round(settings.transparency * 100),
+      onInput: v => { settings.transparency = v / 100; applySettings(); scheduleSave(); },
+      format: v => v + '%'
+    })
+  ]));
+
+  /* 3. Шрифт + размер */
+  const fontSelect = document.createElement('select');
+  fontSelect.className = 's-select';
+  [['system', 'Системный'], ['serif', 'С засечками'], ['mono', 'Моноширинный'], ['rounded', 'Округлый']].forEach(([val, label]) => {
+    const opt = document.createElement('option');
+    opt.value = val; opt.textContent = label;
+    if (val === settings.fontFamily) opt.selected = true;
+    fontSelect.appendChild(opt);
+  });
+  fontSelect.addEventListener('change', () => {
+    settings.fontFamily = fontSelect.value;
+    applySettings(); scheduleSave();
+  });
+  container.appendChild(makeRow('Шрифт', [
+    fontSelect,
+    makeSlider({
+      min: 12, max: 22, step: 1, value: settings.fontSize,
+      onInput: v => { settings.fontSize = v; applySettings(); scheduleSave(); },
+      format: v => v + 'px'
+    })
+  ]));
+
+  /* 4. Начертание (жирный + курсив) */
+  container.appendChild(makeRow('Начертание', [
+    makeToggle([
+      { label: 'Обычный', active: settings.fontWeight === 'normal', onClick: () => {
+        settings.fontWeight = 'normal'; applySettings(); scheduleSave(); renderSettings();
+      }},
+      { label: 'Жирный', active: settings.fontWeight === 'bold', onClick: () => {
+        settings.fontWeight = 'bold'; applySettings(); scheduleSave(); renderSettings();
+      }},
+    ]),
+    makeToggle([
+      { label: 'Прямой', active: settings.fontStyle === 'normal', onClick: () => {
+        settings.fontStyle = 'normal'; applySettings(); scheduleSave(); renderSettings();
+      }},
+      { label: 'Курсив', active: settings.fontStyle === 'italic', onClick: () => {
+        settings.fontStyle = 'italic'; applySettings(); scheduleSave(); renderSettings();
+      }},
+    ])
+  ]));
+
+  /* 5. Иконки + объёмность */
+  container.appendChild(makeRow('Иконки', [
+    makeSlider({
+      min: 0.8, max: 1.8, step: 0.1, value: settings.iconSize,
+      onInput: v => { settings.iconSize = v; applySettings(); scheduleSave(); },
+      format: v => v.toFixed(1) + '×'
+    }),
+    makeToggle([
+      { label: 'Плоские', active: settings.volumetric === false, onClick: () => {
+        settings.volumetric = false; applySettings(); scheduleSave(); renderSettings();
+      }},
+      { label: 'Объёмные', active: settings.volumetric === true, onClick: () => {
+        settings.volumetric = true; applySettings(); scheduleSave(); renderSettings();
+      }},
+    ])
+  ]));
+}
+
+/* ДОБАВЛЕНИЕ УПРАЖНЕНИЯ */
+document.getElementById('addExercise').addEventListener('click', () => {
+  const color = COLORS[exercises.length % COLORS.length];
+  exercises.push({
+    name: 'Упражнение ' + (exercises.length + 1),
+    color: color, sets: 1,
+    restBetweenSets: 20, restBetweenSetsEnabled: true,
+    restBetweenIntervals: 10, restBetweenIntervalsEnabled: false,
+    intervals: [{ name: 'Работа', duration: 30 }]
+  });
+  scheduleSave();
+  renderExerciseList();
+});
+
+/* КНОПКИ */
+document.getElementById('startBtn').addEventListener('click', () => {
+  if (state.phase === 'paused') resumeWorkout(); else startWorkout();
+});
+document.getElementById('pauseBtn').addEventListener('click', pauseWorkout);
+document.getElementById('stopBtn').addEventListener('click', stopWorkout);
+document.getElementById('backBtn').addEventListener('click', closeExercise);
+document.getElementById('settingsBtn').addEventListener('click', openSettings);
+document.getElementById('settingsBackBtn').addEventListener('click', closeSettings);
+
+/* ИНИЦИАЛИЗАЦИЯ */
+applySettings();
+render();
+updateDisplay();
+updateButtons();
+</script>
+</body>
+</html>
